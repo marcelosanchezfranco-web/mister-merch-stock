@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Shows - Mister Merch{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between; margin-bottom:16px">
+  <h1>Shows</h1>
+  <button onclick="abrirModal()">+ Nuevo show</button>
+</div>
+
+<div class="card table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Show</th>
+        <th>Fecha</th>
+        <th>Estado</th>
+        <th class="num">Unidades vendidas</th>
+        <th class="num">Monto vendido</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div id="vacio" class="empty" style="display:none">No hay shows creados todavía.</div>
+</div>
+
+<div class="modal-overlay" id="modal" style="display:none">
+  <div class="modal">
+    <h2>Nuevo show</h2>
+    <div class="field">
+      <label>Nombre</label>
+      <input type="text" id="f-nombre" placeholder="Ej: Monticello">
+    </div>
+    <div class="field">
+      <label>Fecha</label>
+      <input type="date" id="f-fecha">
+    </div>
+    <div class="field">
+      <label>Puestos de venta</label>
+      <div id="puestos-list"></div>
+      <button type="button" class="secondary" onclick="agregarCampoPuesto()" style="margin-top:6px">+ Agregar puesto</button>
+    </div>
+    <div class="row" style="justify-content:flex-end; margin-top:12px">
+      <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+      <button onclick="guardar()">Crear show</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function cargar() {
+  const shows = await apiFetch('/api/shows');
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  document.getElementById('vacio').style.display = shows.length ? 'none' : 'block';
+  for (const s of shows) {
+    const tr = document.createElement('tr');
+    tr.style.cursor = 'pointer';
+    tr.onclick = () => window.location.href = '/shows/' + s.id;
+    tr.innerHTML = `
+      <td>${s.nombre}</td>
+      <td>${s.fecha}</td>
+      <td><span class="badge ${s.estado}">${s.estado}</span></td>
+      <td class="num">${formatoNumero(s.unidades_vendidas)}</td>
+      <td class="num">${formatoPesos(s.monto_vendido)}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+function agregarCampoPuesto(valor) {
+  const div = document.createElement('div');
+  div.className = 'row';
+  div.style.marginBottom = '6px';
+  div.innerHTML = `<input type="text" class="puesto-input" value="${valor || ''}" placeholder="Nombre del puesto">`;
+  document.getElementById('puestos-list').appendChild(div);
+}
+
+function abrirModal() {
+  document.getElementById('f-nombre').value = '';
+  document.getElementById('f-fecha').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('puestos-list').innerHTML = '';
+  agregarCampoPuesto('Puesto único');
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function cerrarModal() {
+  document.getElementById('modal').style.display = 'none';
+}
+
+async function guardar() {
+  const nombre = document.getElementById('f-nombre').value.trim();
+  const fecha = document.getElementById('f-fecha').value;
+  const puestos = Array.from(document.querySelectorAll('.puesto-input'))
+    .map(i => i.value.trim())
+    .filter(v => v);
+  if (!nombre || !fecha || puestos.length === 0) {
+    mostrarToast('Completa nombre, fecha y al menos un puesto');
+    return;
+  }
+  const show = await apiFetch('/api/shows', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nombre, fecha, puestos }),
+  });
+  window.location.href = '/shows/' + show.id;
+}
+
+cargar();
+</script>
+{% endblock %}

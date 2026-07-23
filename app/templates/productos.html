@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Stock central - Mister Merch{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between; margin-bottom:16px">
+  <h1>Stock central</h1>
+  <button onclick="abrirModal()">+ Nuevo producto</button>
+</div>
+
+<div class="card row">
+  <input type="text" id="buscar" placeholder="Buscar producto..." oninput="cargar()" style="max-width:320px">
+  <select id="filtro-evento" onchange="cargar()" style="max-width:220px">
+    <option value="">Todos los eventos</option>
+  </select>
+</div>
+
+<div class="card table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Producto</th>
+        <th>Categoría</th>
+        <th class="col-angosta">Evento</th>
+        <th class="num col-angosta">Stock</th>
+        <th class="col-angosta"></th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div id="vacio" class="empty" style="display:none">No hay productos cargados todavía.</div>
+</div>
+
+<div class="modal-overlay" id="modal" style="display:none">
+  <div class="modal">
+    <h2 id="modal-titulo">Nuevo producto</h2>
+    <input type="hidden" id="f-id">
+    <div class="field">
+      <label>Nombre</label>
+      <input type="text" id="f-nombre">
+    </div>
+    <div class="field">
+      <label>Categoría (opcional)</label>
+      <input type="text" id="f-categoria" list="categorias">
+      <datalist id="categorias"></datalist>
+    </div>
+    <div class="field">
+      <label>Evento</label>
+      <input type="text" id="f-evento" list="eventos" value="31 Minutos">
+      <datalist id="eventos"></datalist>
+    </div>
+    <div class="field">
+      <label>Stock central</label>
+      <input type="number" id="f-stock" step="1" value="0">
+    </div>
+    <div class="row" style="justify-content:flex-end; margin-top:12px">
+      <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+      <button onclick="guardar()">Guardar</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function capitalizarPalabras(texto) {
+  return texto.toLowerCase().replace(/(^|\s|\()\p{L}/gu, (c) => c.toUpperCase());
+}
+
+async function cargar() {
+  const q = document.getElementById('buscar').value;
+  const evento = document.getElementById('filtro-evento').value;
+  const params = new URLSearchParams({ q });
+  if (evento) params.set('evento', evento);
+  const productos = await apiFetch('/api/productos?' + params.toString());
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  document.getElementById('vacio').style.display = productos.length ? 'none' : 'block';
+  for (const p of productos) {
+    const tr = document.createElement('tr');
+    const categoriaTexto = p.categoria ? capitalizarPalabras(p.categoria) : null;
+    tr.innerHTML = `
+      <td>${p.nombre}</td>
+      <td>${categoriaTexto || '<span class="muted">-</span>'}</td>
+      <td class="col-angosta">${p.evento || '<span class="muted">-</span>'}</td>
+      <td class="num col-angosta">${formatoNumero(p.stock_central)}</td>
+      <td class="table-actions col-angosta">
+        <button class="secondary" onclick='editar(${JSON.stringify(p)})'>Editar</button>
+        <button class="danger" onclick="eliminar(${p.id})">Eliminar</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+async function cargarCategorias() {
+  const cats = await apiFetch('/api/productos/categorias');
+  const dl = document.getElementById('categorias');
+  dl.innerHTML = cats.map(c => `<option value="${c}">`).join('');
+}
+
+async function cargarEventos() {
+  const eventos = await apiFetch('/api/productos/eventos');
+  const dl = document.getElementById('eventos');
+  dl.innerHTML = eventos.map(e => `<option value="${e}">`).join('');
+  const sel = document.getElementById('filtro-evento');
+  const actual = sel.value;
+  sel.innerHTML = '<option value="">Todos los eventos</option>' + eventos.map(e => `<option value="${e}">${e}</option>`).join('');
+  sel.value = actual;
+}
+
+function abrirModal() {
+  document.getElementById('modal-titulo').textContent = 'Nuevo producto';
+  document.getElementById('f-id').value = '';
+  document.getElementById('f-nombre').value = '';
+  document.getElementById('f-categoria').value = '';
+  document.getElementById('f-evento').value = document.getElementById('filtro-evento').value || '31 Minutos';
+  document.getElementById('f-stock').value = 0;
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function editar(p) {
+  document.getElementById('modal-titulo').textContent = 'Editar producto';
+  document.getElementById('f-id').value = p.id;
+  document.getElementById('f-nombre').value = p.nombre;
+  document.getElementById('f-categoria').value = p.categoria || '';
+  document.getElementById('f-evento').value = p.evento || '';
+  document.getElementById('f-stock').value = p.stock_central;
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function cerrarModal() {
+  document.getElementById('modal').style.display = 'none';
+}
+
+async function guardar() {
+  const id = document.getElementById('f-id').value;
+  const body = {
+    nombre: document.getElementById('f-nombre').value.trim(),
+    categoria: document.getElementById('f-categoria').value.trim() || null,
+    evento: document.getElementById('f-evento').value.trim() || null,
+    stock_central: parseFloat(document.getElementById('f-stock').value) || 0,
+  };
+  if (!body.nombre) {
+    mostrarToast('El nombre es obligatorio');
+    return;
+  }
+  if (id) {
+    await apiFetch('/api/productos/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } else {
+    await apiFetch('/api/productos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
+  cerrarModal();
+  cargarCategorias();
+  cargarEventos();
+  cargar();
+}
+
+async function eliminar(id) {
+  if (!confirm('¿Eliminar este producto?')) return;
+  await apiFetch('/api/productos/' + id, { method: 'DELETE' });
+  cargar();
+}
+
+cargarCategorias();
+cargarEventos().then(cargar);
+</script>
+{% endblock %}

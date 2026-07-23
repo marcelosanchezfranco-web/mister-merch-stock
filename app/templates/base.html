@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Mister Merch{% endblock %}</title>
+  <link rel="icon" href="/static/logo.png">
+  <link rel="stylesheet" href="/static/styles.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <nav>
+    <a href="/" style="text-decoration:none; display:flex; align-items:center; gap:10px">
+      <img src="/static/logo.png" alt="Mister Merch" width="34" height="34" style="border-radius:50%; display:block">
+      <span class="brand">Mister Merch</span>
+    </a>
+    <div style="flex:1"></div>
+    <a href="/" class="{{ 'active' if active == 'shows' else '' }}">Shows</a>
+    <a href="/productos" class="{{ 'active' if active == 'productos' else '' }}">Stock central</a>
+    <a href="/reportes" class="{{ 'active' if active == 'reportes' else '' }}">Reportes</a>
+  </nav>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <div id="toast" class="toast" style="display:none"></div>
+  <script>
+    function mostrarToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+    function formatoPesos(v) {
+      return '$' + Math.round(v).toLocaleString('es-CL');
+    }
+    function formatoNumero(v) {
+      return Number(v).toLocaleString('es-CL');
+    }
+    async function apiFetch(url, options) {
+      const res = await fetch(url, options);
+      if (!res.ok) {
+        let msg = 'Error inesperado';
+        try {
+          const data = await res.json();
+          msg = data.detail || msg;
+        } catch (e) {}
+        mostrarToast(msg);
+        throw new Error(msg);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

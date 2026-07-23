@@ -1,0 +1,458 @@
+{% extends "base.html" %}
+{% block title %}Detalle de show - Mister Merch{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between; align-items:flex-start; margin-bottom:8px">
+  <div>
+    <a href="/" class="muted">&larr; Volver a shows</a>
+    <h1 id="titulo" style="margin-top:4px">Cargando...</h1>
+    <span id="estado-badge"></span>
+  </div>
+  <div class="row">
+    <button class="secondary" id="btn-reabrir" style="display:none" onclick="reabrirShow()">Reabrir show</button>
+    <button class="secondary" onclick="descargarExcel()">Descargar Excel</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0">Puestos</h2>
+    <button class="secondary" id="btn-agregar-puesto" onclick="agregarPuesto()">+ Agregar puesto</button>
+  </div>
+  <div class="row" id="puestos-chips" style="margin-top:10px"></div>
+</div>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0">Productos del show</h2>
+    <button id="btn-asociar" onclick="abrirModalAsociar()">+ Asociar producto</button>
+  </div>
+  <p class="muted" style="margin-top:4px">El precio se puede editar en cualquier momento, incluso con el show cerrado.</p>
+  <div class="table-wrap" style="margin-top:12px">
+    <table>
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th>Puesto</th>
+          <th class="num">Precio</th>
+          <th class="num">Inicial</th>
+          <th class="num">Repos.</th>
+          <th class="num">Inicial efectivo</th>
+          <th class="num">Final</th>
+          <th class="num">Vendido</th>
+          <th class="num">Monto</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div id="vacio" class="empty" style="display:none">Todavía no hay productos asociados a este show.</div>
+  </div>
+</div>
+
+<div class="total-bar" id="total-bar" style="display:none">
+  <span>Total vendido del show</span>
+  <span id="total-monto">$0</span>
+</div>
+
+<div class="card" id="pago-card" style="display:none">
+  <h2 style="margin-top:0">Forma de pago</h2>
+  <div class="grid cols-2">
+    <div class="field">
+      <label>Monto en efectivo entregado</label>
+      <input type="number" id="monto-efectivo-input" step="1">
+    </div>
+    <div>
+      <div class="muted">Monto tarjeta (diferencia)</div>
+      <h2 id="monto-tarjeta" style="margin:4px 0 0">$0</h2>
+    </div>
+  </div>
+  <button class="secondary" onclick="guardarMontoEfectivo()" style="margin-top:8px">Guardar monto efectivo</button>
+</div>
+
+<div class="row" style="justify-content:flex-end; margin-top:16px" id="acciones-cierre">
+  <button class="success" onclick="abrirModalCierre()">Cerrar show</button>
+</div>
+
+<!-- Modal: asociar producto -->
+<div class="modal-overlay" id="modal-asociar" style="display:none">
+  <div class="modal">
+    <h2>Asociar producto al show</h2>
+    <div class="field">
+      <label>Filtrar por evento</label>
+      <select id="a-evento" onchange="filtrarProductosPorEvento()">
+        <option value="">Todos los eventos</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Producto</label>
+      <select id="a-producto"></select>
+      <div class="muted" id="a-stock-disponible" style="margin-top:4px"></div>
+    </div>
+    <div class="field">
+      <label>Precio de venta</label>
+      <input type="number" id="a-precio" step="1" value="0">
+    </div>
+    <div class="field">
+      <label id="a-puestos-label">Cantidad a sacar del stock central, por puesto</label>
+      <div id="a-puestos"></div>
+    </div>
+    <div class="row" style="justify-content:flex-end; margin-top:12px">
+      <button class="secondary" onclick="cerrarModalAsociar()">Cancelar</button>
+      <button onclick="guardarAsociacion()">Asociar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: reposicion -->
+<div class="modal-overlay" id="modal-reposicion" style="display:none">
+  <div class="modal">
+    <h2>Registrar reposición</h2>
+    <p class="muted" id="r-descripcion"></p>
+    <p class="muted" id="r-stock-disponible" style="margin-top:-8px"></p>
+    <input type="hidden" id="r-spp-id">
+    <div class="field">
+      <label>Cantidad adicional</label>
+      <input type="number" id="r-cantidad" step="1" value="0">
+    </div>
+    <div class="row" style="justify-content:flex-end; margin-top:12px">
+      <button class="secondary" onclick="cerrarModalReposicion()">Cancelar</button>
+      <button onclick="guardarReposicion()">Registrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: cierre de show -->
+<div class="modal-overlay" id="modal-cierre" style="display:none">
+  <div class="modal">
+    <h2>Cerrar show</h2>
+    <p class="muted">Se calculará lo vendido de cada producto y el sobrante volverá al stock central. Esta acción no se puede deshacer.</p>
+    <div class="row" style="justify-content:space-between; margin:12px 0">
+      <span>Total vendido (estimado)</span>
+      <strong id="c-total-monto">$0</strong>
+    </div>
+    <div class="field">
+      <label>Monto en efectivo que se está entregando</label>
+      <input type="number" id="c-monto-efectivo" step="1" value="0">
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <span class="muted">Monto tarjeta (diferencia)</span>
+      <span id="c-monto-tarjeta" class="muted">$0</span>
+    </div>
+    <div class="row" style="justify-content:flex-end; margin-top:16px">
+      <button class="secondary" onclick="cerrarModalCierre()">Cancelar</button>
+      <button class="success" onclick="confirmarCierre()">Confirmar cierre</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const SHOW_ID = {{ show_id }};
+let showData = null;
+
+async function cargar() {
+  showData = await apiFetch('/api/shows/' + SHOW_ID);
+  document.getElementById('titulo').textContent = showData.nombre;
+  const cerrado = showData.estado === 'cerrado';
+  document.getElementById('estado-badge').innerHTML = `<span class="badge ${showData.estado}">${showData.estado}</span> <span class="muted">${showData.fecha}</span>`;
+  document.getElementById('btn-agregar-puesto').style.display = cerrado ? 'none' : 'inline-block';
+  document.getElementById('acciones-cierre').style.display = cerrado ? 'none' : 'flex';
+  document.getElementById('btn-reabrir').style.display = cerrado ? 'inline-block' : 'none';
+
+  const chips = document.getElementById('puestos-chips');
+  chips.innerHTML = showData.puestos.map(p => `<span class="badge">${p.nombre}</span>`).join('');
+
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  document.getElementById('vacio').style.display = showData.items.length ? 'none' : 'block';
+
+  let totalMonto = 0;
+  for (const it of showData.items) {
+    const reposiciones = showData.reposiciones
+      .filter(r => r.show_producto_puesto_id === it.show_producto_puesto_id)
+      .reduce((a, r) => a + Number(r.cantidad), 0);
+    const vendido = it.vendido;
+    const monto = vendido != null ? vendido * it.precio_venta : null;
+    if (monto != null) totalMonto += monto;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${it.producto_nombre}</td>
+      <td>${it.puesto_nombre}</td>
+      <td class="num"><input type="number" step="1" style="width:90px; text-align:right" class="precio-input" data-show-producto-id="${it.show_producto_id}" value="${it.precio_venta}"></td>
+      <td class="num">${formatoNumero(it.stock_inicial)}</td>
+      <td class="num">${formatoNumero(reposiciones)}</td>
+      <td class="num">${formatoNumero(it.stock_inicial_efectivo)}</td>
+      <td class="num">${cerrado
+        ? formatoNumero(it.stock_final ?? 0)
+        : `<input type="number" step="1" style="width:90px; text-align:right" class="stock-final-input" data-id="${it.show_producto_puesto_id}" value="${it.stock_final ?? ''}">`
+      }</td>
+      <td class="num">${vendido != null ? formatoNumero(vendido) : '<span class="muted">-</span>'}</td>
+      <td class="num monto-celda" data-show-producto-puesto-id="${it.show_producto_puesto_id}">${monto != null ? formatoPesos(monto) : '<span class="muted">-</span>'}</td>
+      <td>${cerrado ? '' : `<button class="secondary" onclick='abrirModalReposicion(${it.show_producto_puesto_id})'>+ Repos.</button>`}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+
+  document.querySelectorAll('.precio-input').forEach(input => {
+    input.addEventListener('change', () => guardarPrecio(input));
+  });
+
+  document.getElementById('total-bar').style.display = showData.items.length ? 'flex' : 'none';
+  document.getElementById('total-monto').textContent = formatoPesos(totalMonto);
+
+  const pagoCard = document.getElementById('pago-card');
+  if (cerrado) {
+    pagoCard.style.display = 'block';
+    const efectivo = Number(showData.monto_efectivo || 0);
+    document.getElementById('monto-efectivo-input').value = efectivo;
+    document.getElementById('monto-tarjeta').textContent = formatoPesos(totalMonto - efectivo);
+  } else {
+    pagoCard.style.display = 'none';
+  }
+}
+
+// --- Precio editable ---
+async function guardarPrecio(input) {
+  const showProductoId = input.dataset.showProductoId;
+  const precio = parseFloat(input.value) || 0;
+  await apiFetch(`/api/shows/${SHOW_ID}/productos/${showProductoId}/precio`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ precio_venta: precio }),
+  });
+  mostrarToast('Precio actualizado');
+  cargar();
+}
+
+// --- Monto efectivo (show ya cerrado) ---
+async function guardarMontoEfectivo() {
+  const monto_efectivo = parseFloat(document.getElementById('monto-efectivo-input').value) || 0;
+  await apiFetch(`/api/shows/${SHOW_ID}/monto-efectivo`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ monto_efectivo }),
+  });
+  mostrarToast('Monto en efectivo actualizado');
+  cargar();
+}
+
+// --- Reabrir show ---
+async function reabrirShow() {
+  if (!confirm('¿Reabrir este show? El stock, precios y ventas ya cargados no se tocan; solo vuelve a quedar editable.')) return;
+  await apiFetch(`/api/shows/${SHOW_ID}/reabrir`, { method: 'POST' });
+  mostrarToast('Show reabierto');
+  cargar();
+}
+
+// --- Asociar producto ---
+let productosDisponibles = [];
+
+async function abrirModalAsociar() {
+  const [productos, eventos] = await Promise.all([
+    apiFetch('/api/productos'),
+    apiFetch('/api/productos/eventos'),
+  ]);
+  productosDisponibles = productos;
+
+  const selEvento = document.getElementById('a-evento');
+  selEvento.innerHTML = '<option value="">Todos los eventos</option>' + eventos.map(e => `<option value="${e}">${e}</option>`).join('');
+  selEvento.value = '';
+
+  renderizarProductosDisponibles(productosDisponibles);
+  document.getElementById('a-producto').onchange = actualizarStockDisponible;
+
+  document.getElementById('a-precio').value = 0;
+  const cerrado = showData.estado === 'cerrado';
+  const cont = document.getElementById('a-puestos');
+  document.getElementById('a-puestos-label').textContent = cerrado
+    ? 'Este show ya está cerrado: ingresa el stock inicial y el stock final (venta real) de cada puesto'
+    : 'Cantidad a sacar del stock central, por puesto';
+  cont.innerHTML = showData.puestos.map(p => `
+    <div class="field">
+      <label>${p.nombre} — inicial${cerrado ? ' / final' : ''}</label>
+      <div class="row">
+        <input type="number" step="1" value="0" class="a-puesto-cantidad" data-puesto-id="${p.id}" style="max-width:140px">
+        ${cerrado ? `<input type="number" step="1" value="0" class="a-puesto-final" data-puesto-id="${p.id}" style="max-width:140px">` : ''}
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('modal-asociar').style.display = 'flex';
+}
+
+function renderizarProductosDisponibles(productos) {
+  const sel = document.getElementById('a-producto');
+  sel.innerHTML = productos.map(p => `<option value="${p.id}" data-stock="${p.stock_central}">${p.nombre} (stock central: ${formatoNumero(p.stock_central)})</option>`).join('');
+  actualizarStockDisponible();
+}
+
+function filtrarProductosPorEvento() {
+  const evento = document.getElementById('a-evento').value;
+  const filtrados = evento ? productosDisponibles.filter(p => p.evento === evento) : productosDisponibles;
+  renderizarProductosDisponibles(filtrados);
+}
+
+function actualizarStockDisponible() {
+  const sel = document.getElementById('a-producto');
+  const opt = sel.options[sel.selectedIndex];
+  document.getElementById('a-stock-disponible').textContent = opt ? `Disponible en stock central: ${formatoNumero(opt.dataset.stock)}` : '';
+}
+
+function cerrarModalAsociar() {
+  document.getElementById('modal-asociar').style.display = 'none';
+}
+
+async function guardarAsociacion() {
+  const producto_id = parseInt(document.getElementById('a-producto').value);
+  const precio_venta = parseFloat(document.getElementById('a-precio').value) || 0;
+  const cerrado = showData.estado === 'cerrado';
+  const stock_inicial_por_puesto = {};
+  document.querySelectorAll('.a-puesto-cantidad').forEach(input => {
+    const cant = parseFloat(input.value) || 0;
+    if (cant > 0) stock_inicial_por_puesto[input.dataset.puestoId] = cant;
+  });
+  if (!producto_id || Object.keys(stock_inicial_por_puesto).length === 0) {
+    mostrarToast('Elige un producto e ingresa cantidad en al menos un puesto');
+    return;
+  }
+
+  const body = { producto_id, precio_venta, stock_inicial_por_puesto };
+
+  if (cerrado) {
+    const stock_final_por_puesto = {};
+    document.querySelectorAll('.a-puesto-final').forEach(input => {
+      const puestoId = input.dataset.puestoId;
+      if (puestoId in stock_inicial_por_puesto) {
+        stock_final_por_puesto[puestoId] = parseFloat(input.value) || 0;
+      }
+    });
+    body.stock_final_por_puesto = stock_final_por_puesto;
+  }
+
+  await apiFetch(`/api/shows/${SHOW_ID}/productos`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  cerrarModalAsociar();
+  cargar();
+}
+
+// --- Reposicion ---
+async function abrirModalReposicion(sppId) {
+  const item = showData.items.find(it => it.show_producto_puesto_id === sppId);
+  document.getElementById('r-spp-id').value = sppId;
+  document.getElementById('r-descripcion').textContent = `${item.producto_nombre} — ${item.puesto_nombre}`;
+  document.getElementById('r-cantidad').value = 0;
+  document.getElementById('r-stock-disponible').textContent = 'Cargando stock disponible...';
+  document.getElementById('modal-reposicion').style.display = 'flex';
+
+  const productos = await apiFetch('/api/productos');
+  const producto = productos.find(p => p.id === item.producto_id);
+  document.getElementById('r-stock-disponible').textContent = producto
+    ? `Disponible en stock central: ${formatoNumero(producto.stock_central)}`
+    : '';
+}
+
+function cerrarModalReposicion() {
+  document.getElementById('modal-reposicion').style.display = 'none';
+}
+
+async function guardarReposicion() {
+  const show_producto_puesto_id = parseInt(document.getElementById('r-spp-id').value);
+  const cantidad = parseFloat(document.getElementById('r-cantidad').value) || 0;
+  if (cantidad <= 0) {
+    mostrarToast('Ingresa una cantidad mayor a 0');
+    return;
+  }
+  await apiFetch(`/api/shows/${SHOW_ID}/reposiciones`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ show_producto_puesto_id, cantidad }),
+  });
+  cerrarModalReposicion();
+  cargar();
+}
+
+// --- Puestos ---
+async function agregarPuesto() {
+  const nombre = prompt('Nombre del nuevo puesto:');
+  if (!nombre) return;
+  await apiFetch(`/api/shows/${SHOW_ID}/puestos`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nombre }),
+  });
+  cargar();
+}
+
+// --- Cierre ---
+function calcularTotalConStockFinalActual() {
+  const inputs = document.querySelectorAll('.stock-final-input');
+  let total = 0;
+  let incompleto = false;
+  const items = [];
+  for (const input of inputs) {
+    const spp = showData.items.find(it => it.show_producto_puesto_id === parseInt(input.dataset.id));
+    if (input.value === '') {
+      incompleto = true;
+      continue;
+    }
+    const stockFinal = parseFloat(input.value);
+    const vendido = spp.stock_inicial_efectivo - stockFinal;
+    total += vendido * spp.precio_venta;
+    items.push({ show_producto_puesto_id: spp.show_producto_puesto_id, stock_final: stockFinal });
+  }
+  return { total, incompleto, items };
+}
+
+function abrirModalCierre() {
+  const { total, incompleto, items } = calcularTotalConStockFinalActual();
+  if (items.length === 0) {
+    mostrarToast('Asocia al menos un producto antes de cerrar el show');
+    return;
+  }
+  if (incompleto) {
+    mostrarToast('Ingresa el stock final de todos los productos antes de cerrar');
+    return;
+  }
+  document.getElementById('c-total-monto').textContent = formatoPesos(total);
+  document.getElementById('c-monto-efectivo').value = Math.round(total);
+  actualizarMontoTarjetaModal();
+  document.getElementById('modal-cierre').style.display = 'flex';
+}
+
+function actualizarMontoTarjetaModal() {
+  const { total } = calcularTotalConStockFinalActual();
+  const efectivo = parseFloat(document.getElementById('c-monto-efectivo').value) || 0;
+  document.getElementById('c-monto-tarjeta').textContent = formatoPesos(total - efectivo);
+}
+
+function cerrarModalCierre() {
+  document.getElementById('modal-cierre').style.display = 'none';
+}
+
+async function confirmarCierre() {
+  const { items } = calcularTotalConStockFinalActual();
+  const monto_efectivo = parseFloat(document.getElementById('c-monto-efectivo').value) || 0;
+  await apiFetch(`/api/shows/${SHOW_ID}/cerrar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items, monto_efectivo }),
+  });
+  cerrarModalCierre();
+  mostrarToast('Show cerrado correctamente');
+  cargar();
+}
+
+document.getElementById('c-monto-efectivo').addEventListener('input', actualizarMontoTarjetaModal);
+
+// --- Exportar ---
+function descargarExcel() {
+  window.location.href = `/api/shows/${SHOW_ID}/exportar`;
+}
+
+cargar();
+</script>
+{% endblock %}

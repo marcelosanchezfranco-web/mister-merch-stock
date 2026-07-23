@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Reportes - Mister Merch{% endblock %}
+{% block content %}
+<h1>Reportes</h1>
+
+<div class="card">
+  <div class="grid cols-2">
+    <div class="field">
+      <label>Desde</label>
+      <input type="date" id="f-desde" onchange="cargar()">
+    </div>
+    <div class="field">
+      <label>Hasta</label>
+      <input type="date" id="f-hasta" onchange="cargar()">
+    </div>
+    <div class="field">
+      <label>Evento</label>
+      <select id="f-evento" onchange="cargar()">
+        <option value="">Todos los eventos</option>
+      </select>
+    </div>
+    <div class="field" style="display:flex; align-items:flex-end">
+      <button class="secondary" onclick="limpiarFiltros()">Limpiar filtros</button>
+    </div>
+  </div>
+</div>
+
+<div class="grid cols-2" id="resumen-cards"></div>
+
+<div class="card">
+  <h2 style="margin-top:0">Historial de shows</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Show</th>
+          <th>Fecha</th>
+          <th>Estado</th>
+          <th class="num">Unidades vendidas</th>
+          <th class="num">Monto vendido</th>
+        </tr>
+      </thead>
+      <tbody id="tbody-shows"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Productos más vendidos</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th>Categoría</th>
+          <th class="num">Unidades vendidas</th>
+          <th class="num">Monto vendido</th>
+        </tr>
+      </thead>
+      <tbody id="tbody-productos"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function cargarEventos() {
+  const eventos = await apiFetch('/api/productos/eventos');
+  const sel = document.getElementById('f-evento');
+  sel.innerHTML = '<option value="">Todos los eventos</option>' + eventos.map(e => `<option value="${e}">${e}</option>`).join('');
+}
+
+function limpiarFiltros() {
+  document.getElementById('f-desde').value = '';
+  document.getElementById('f-hasta').value = '';
+  document.getElementById('f-evento').value = '';
+  cargar();
+}
+
+function filtrosActuales() {
+  const desde = document.getElementById('f-desde').value;
+  const hasta = document.getElementById('f-hasta').value;
+  const evento = document.getElementById('f-evento').value;
+  const params = new URLSearchParams();
+  if (desde) params.set('desde', desde);
+  if (hasta) params.set('hasta', hasta);
+  if (evento) params.set('evento', evento);
+  return params;
+}
+
+async function cargar() {
+  const params = filtrosActuales();
+
+  const resumen = await apiFetch('/api/reportes/resumen?' + params.toString());
+  document.getElementById('resumen-cards').innerHTML = `
+    <div class="card"><div class="muted">Stock central total</div><h2 style="margin:4px 0 0">${formatoNumero(resumen.stock_central_total)}</h2></div>
+    <div class="card"><div class="muted">Productos activos</div><h2 style="margin:4px 0 0">${formatoNumero(resumen.productos_activos)}</h2></div>
+    <div class="card"><div class="muted">Shows (abiertos / total)</div><h2 style="margin:4px 0 0">${resumen.shows_abiertos} / ${resumen.shows_total}</h2></div>
+    <div class="card"><div class="muted">Monto vendido total</div><h2 style="margin:4px 0 0">${formatoPesos(resumen.monto_vendido_total)}</h2></div>
+  `;
+
+  const shows = await apiFetch('/api/shows?' + params.toString());
+  document.getElementById('tbody-shows').innerHTML = shows.map(s => `
+    <tr style="cursor:pointer" onclick="window.location.href='/shows/${s.id}'">
+      <td>${s.nombre}</td>
+      <td>${s.fecha}</td>
+      <td><span class="badge ${s.estado}">${s.estado}</span></td>
+      <td class="num">${formatoNumero(s.unidades_vendidas)}</td>
+      <td class="num">${formatoPesos(s.monto_vendido)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" class="empty">Sin shows para este filtro</td></tr>';
+
+  const paramsProductos = filtrosActuales();
+  paramsProductos.set('limite', 15);
+  const productos = await apiFetch('/api/reportes/productos-mas-vendidos?' + paramsProductos.toString());
+  document.getElementById('tbody-productos').innerHTML = productos.map(p => `
+    <tr>
+      <td>${p.nombre}</td>
+      <td>${p.categoria || '<span class="muted">-</span>'}</td>
+      <td class="num">${formatoNumero(p.unidades_vendidas)}</td>
+      <td class="num">${formatoPesos(p.monto_vendido)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" class="empty">Sin ventas para este filtro</td></tr>';
+}
+
+cargarEventos();
+cargar();
+</script>
+{% endblock %}
