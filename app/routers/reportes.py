@@ -36,7 +36,7 @@ def resumen(desde: str = "", hasta: str = "", evento: str = ""):
                 )
             stock = cur.fetchone()
 
-            condiciones, params = _condiciones_venta(desde, hasta, evento)
+            condiciones, params = _condiciones_venta(desde, hasta, "", alias_show="s")
             cur.execute(
                 f"SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE estado = 'abierto') AS abiertos FROM shows s WHERE {' AND '.join(condiciones)}",
                 params,
