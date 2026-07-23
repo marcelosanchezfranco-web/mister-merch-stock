@@ -226,10 +226,16 @@ td.num, th.num {
   font-variant-numeric: tabular-nums;
 }
 
-/* Columnas cortas (evento, stock, acciones): nunca pasan a una segunda linea. */
+/* Columnas cortas (evento, stock): nunca pasan a una segunda linea. */
 .col-angosta {
   white-space: nowrap;
   width: 1%;
+}
+
+/* Acciones: ancho dinámico sin comprimir */
+.table-actions.col-angosta {
+  width: auto;
+  white-space: normal;
 }
 
 .total-bar {
