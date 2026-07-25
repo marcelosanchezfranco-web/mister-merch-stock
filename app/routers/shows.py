@@ -280,6 +280,56 @@ def asociar_producto(show_id: int, datos: AsociarProductoIn):
         conn.close()
 
 
+@router.delete("/{show_id}/productos/{show_producto_id}")
+def quitar_producto(show_id: int, show_producto_id: int):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT estado FROM shows WHERE id = %s", (show_id,))
+            show = cur.fetchone()
+            if show is None:
+                raise HTTPException(404, "Show no encontrado")
+            if show["estado"] != "abierto":
+                raise HTTPException(400, "El show está cerrado. Reabrilo para quitar productos.")
+
+            cur.execute(
+                "SELECT id, producto_id FROM show_productos WHERE id = %s AND show_id = %s",
+                (show_producto_id, show_id),
+            )
+            sp = cur.fetchone()
+            if sp is None:
+                raise HTTPException(404, "Producto no encontrado en este show")
+
+            cur.execute(
+                """
+                SELECT spp.id,
+                    spp.stock_inicial + COALESCE(
+                        (SELECT SUM(r.cantidad) FROM reposiciones r WHERE r.show_producto_puesto_id = spp.id), 0
+                    ) AS a_devolver
+                FROM show_producto_puestos spp
+                WHERE spp.show_producto_id = %s
+                """,
+                (show_producto_id,),
+            )
+            puestos = cur.fetchall()
+            total_a_devolver = sum(float(p["a_devolver"]) for p in puestos)
+
+            spp_ids = [p["id"] for p in puestos]
+            if spp_ids:
+                cur.execute("DELETE FROM reposiciones WHERE show_producto_puesto_id = ANY(%s)", (spp_ids,))
+                cur.execute("DELETE FROM show_producto_puestos WHERE id = ANY(%s)", (spp_ids,))
+            cur.execute("DELETE FROM show_productos WHERE id = %s", (show_producto_id,))
+
+            cur.execute(
+                "UPDATE productos SET stock_central = stock_central + %s WHERE id = %s",
+                (total_a_devolver, sp["producto_id"]),
+            )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
 @router.put("/{show_id}/productos/{show_producto_id}/precio")
 def editar_precio(show_id: int, show_producto_id: int, datos: PrecioIn):
     conn = get_conn()

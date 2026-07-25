@@ -189,7 +189,10 @@ async function cargar() {
       }</td>
       <td class="num">${vendido != null ? formatoNumero(vendido) : '<span class="muted">-</span>'}</td>
       <td class="num monto-celda" data-show-producto-puesto-id="${it.show_producto_puesto_id}">${monto != null ? formatoPesos(monto) : '<span class="muted">-</span>'}</td>
-      <td>${cerrado ? '' : `<button class="secondary" onclick='abrirModalReposicion(${it.show_producto_puesto_id})'>+ Repos.</button>`}</td>
+      <td class="table-actions">
+        ${cerrado ? '' : `<button class="secondary" onclick='abrirModalReposicion(${it.show_producto_puesto_id})'>+ Repos.</button>`}
+        ${cerrado ? '' : `<button class="danger" onclick='quitarProducto(${it.show_producto_id}, "${it.producto_nombre}")'>Quitar</button>`}
+      </td>
     `;
     tbody.appendChild(tr);
   }
@@ -447,6 +450,14 @@ async function confirmarCierre() {
 }
 
 document.getElementById('c-monto-efectivo').addEventListener('input', actualizarMontoTarjetaModal);
+
+// --- Quitar producto ---
+async function quitarProducto(showProductoId, nombre) {
+  if (!confirm(`¿Quitar "${nombre}" del show? El stock vuelve al stock central.`)) return;
+  await apiFetch(`/api/shows/${SHOW_ID}/productos/${showProductoId}`, { method: 'DELETE' });
+  mostrarToast('Producto quitado del show');
+  cargar();
+}
 
 // --- Exportar ---
 function descargarExcel() {
