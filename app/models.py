@@ -42,6 +42,10 @@ class MontoEfectivoIn(BaseModel):
     monto_efectivo: float
 
 
+class StockFinalIn(BaseModel):
+    stock_final: Optional[float] = None
+
+
 class CierreItemIn(BaseModel):
     show_producto_puesto_id: int
     stock_final: float

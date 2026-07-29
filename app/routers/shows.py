@@ -15,6 +15,7 @@ from ..models import (
     PuestoIn,
     ReposicionIn,
     ShowIn,
+    StockFinalIn,
 )
 
 router = APIRouter(prefix="/api/shows", tags=["shows"])
@@ -346,6 +347,35 @@ def editar_precio(show_id: int, show_producto_id: int, datos: PrecioIn):
             row = cur.fetchone()
             if row is None:
                 raise HTTPException(404, "Producto no encontrado en este show")
+        conn.commit()
+        return row
+    finally:
+        conn.close()
+
+
+@router.put("/{show_id}/puestos/{show_producto_puesto_id}/stock-final")
+def guardar_stock_final(show_id: int, show_producto_puesto_id: int, datos: StockFinalIn):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE show_producto_puestos spp
+                SET stock_final = %s
+                FROM show_productos sp
+                WHERE spp.id = %s
+                  AND spp.show_producto_id = sp.id
+                  AND sp.show_id = %s
+                RETURNING spp.id, spp.stock_final,
+                    spp.stock_inicial
+                        + COALESCE((SELECT SUM(r.cantidad) FROM reposiciones r WHERE r.show_producto_puesto_id = spp.id), 0)
+                    AS stock_inicial_efectivo
+                """,
+                (datos.stock_final, show_producto_puesto_id, show_id),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise HTTPException(404, "Puesto no encontrado en este show")
         conn.commit()
         return row
     finally:
