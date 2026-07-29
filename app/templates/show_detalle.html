@@ -149,6 +149,7 @@
 <script>
 const SHOW_ID = {{ show_id }};
 let showData = null;
+const montosTabla = new Map();
 
 async function cargar() {
   showData = await apiFetch('/api/shows/' + SHOW_ID);
@@ -164,6 +165,7 @@ async function cargar() {
 
   const tbody = document.getElementById('tbody');
   tbody.innerHTML = '';
+  montosTabla.clear();
   document.getElementById('vacio').style.display = showData.items.length ? 'none' : 'block';
 
   let totalMonto = 0;
@@ -173,6 +175,7 @@ async function cargar() {
       .reduce((a, r) => a + Number(r.cantidad), 0);
     const vendido = it.vendido;
     const monto = vendido != null ? vendido * it.precio_venta : null;
+    montosTabla.set(it.show_producto_puesto_id, monto);
     if (monto != null) totalMonto += monto;
 
     const tr = document.createElement('tr');
@@ -188,7 +191,7 @@ async function cargar() {
       <td class="num">${formatoNumero(it.stock_inicial_efectivo)}</td>
       <td class="num">${cerrado
         ? formatoNumero(it.stock_final ?? 0)
-        : `<input type="number" step="1" style="width:90px; text-align:right" class="stock-final-input" data-id="${it.show_producto_puesto_id}" value="${it.stock_final ?? ''}" placeholder="0">`
+        : `<input type="number" step="1" min="0" style="width:90px; text-align:right" class="stock-final-input" data-id="${it.show_producto_puesto_id}" value="${it.stock_final ?? ''}" placeholder="0">`
       }</td>
       <td class="num vendido-celda">${vendido != null ? formatoNumero(vendido) : '<span class="muted">-</span>'}</td>
       <td class="num monto-celda" data-show-producto-puesto-id="${it.show_producto_puesto_id}">${monto != null ? formatoPesos(monto) : '<span class="muted">-</span>'}</td>
@@ -225,27 +228,54 @@ async function cargar() {
 // --- Stock final auto-guardado ---
 async function autoGuardarStockFinal(input) {
   const sppId = parseInt(input.dataset.id);
-  const stockFinal = input.value === '' ? null : parseFloat(input.value);
   const tr = input.closest('tr');
+  const stockInicialEfectivo = parseFloat(tr.dataset.stockInicialEfectivo);
+
+  if (input.value === '') {
+    // Limpiar: quitar stock final guardado
+    await apiFetch(`/api/shows/${SHOW_ID}/puestos/${sppId}/stock-final`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stock_final: null }),
+    });
+    montosTabla.set(sppId, null);
+    tr.querySelector('.vendido-celda').innerHTML = '<span class="muted">-</span>';
+    tr.querySelector('.monto-celda').innerHTML = '<span class="muted">-</span>';
+    recalcularTotal();
+    return;
+  }
+
+  const stockFinal = parseFloat(input.value);
+
+  if (stockFinal < 0) {
+    mostrarToast('El stock final no puede ser negativo');
+    input.value = 0;
+    input.style.outline = '2px solid var(--danger)';
+    setTimeout(() => input.style.outline = '', 1500);
+    return;
+  }
+  if (stockFinal > stockInicialEfectivo) {
+    mostrarToast(`El stock final no puede superar el inicial efectivo (${formatoNumero(stockInicialEfectivo)})`);
+    input.value = stockInicialEfectivo;
+    input.style.outline = '2px solid var(--danger)';
+    setTimeout(() => input.style.outline = '', 1500);
+    return;
+  }
 
   try {
-    const result = await apiFetch(`/api/shows/${SHOW_ID}/puestos/${sppId}/stock-final`, {
+    await apiFetch(`/api/shows/${SHOW_ID}/puestos/${sppId}/stock-final`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ stock_final: stockFinal }),
     });
 
-    const stockInicialEfectivo = parseFloat(tr.dataset.stockInicialEfectivo);
     const precioVenta = parseFloat(tr.dataset.precioVenta);
-    const vendido = stockFinal != null ? stockInicialEfectivo - stockFinal : null;
-    const monto = vendido != null ? vendido * precioVenta : null;
+    const vendido = stockInicialEfectivo - stockFinal;
+    const monto = vendido * precioVenta;
 
-    tr.querySelector('.vendido-celda').innerHTML = vendido != null
-      ? formatoNumero(vendido)
-      : '<span class="muted">-</span>';
-    tr.querySelector('.monto-celda').innerHTML = monto != null
-      ? formatoPesos(monto)
-      : '<span class="muted">-</span>';
+    montosTabla.set(sppId, monto);
+    tr.querySelector('.vendido-celda').innerHTML = formatoNumero(vendido);
+    tr.querySelector('.monto-celda').innerHTML = formatoPesos(monto);
 
     recalcularTotal();
     input.style.outline = '2px solid var(--success, #27ae60)';
@@ -257,12 +287,9 @@ async function autoGuardarStockFinal(input) {
 
 function recalcularTotal() {
   let total = 0;
-  document.querySelectorAll('.monto-celda').forEach(td => {
-    // es-CL: puntos = miles, comas = decimales → quitar $ y puntos, coma→punto
-    const texto = td.textContent.replace(/[$\s.]/g, '').replace(',', '.');
-    const val = parseFloat(texto);
-    if (!isNaN(val)) total += val;
-  });
+  for (const monto of montosTabla.values()) {
+    if (monto != null) total += monto;
+  }
   document.getElementById('total-monto').textContent = formatoPesos(total);
 }
 
